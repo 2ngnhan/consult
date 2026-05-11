@@ -7,7 +7,7 @@ description: >
   an agent picks a content_item.type or writes the body. Cite by M-rule.
 ---
 
-# Consulting method — operating manual
+# TEST UPDATE 2026-05-11 Consulting method — operating manual
 
 This is the methodology Propozel was designed for, the one this team
 runs. Understanding the distinctions matters: misclassifying a finding
