@@ -1,0 +1,131 @@
+# .paperclip.yaml — tech-naucode/consult
+#
+# Per-company runtime config. Consult is the consulting delivery engine —
+# agent layer beneath Propozel platform. Higher spending cap for deep technical work.
+
+# ─────────────── Spending ────────────────
+spending_caps:
+  per_run_usd: 8.00            # deep analysis tasks may need more
+  per_day_usd: 50.00
+  per_month_usd: 500.00
+  alert_threshold_pct: 80
+
+# ─────────────── Models ────────────────
+default_models:
+  pro: claude-sonnet-4-6        # primary for engagement work
+  flash: claude-haiku-4-5       # bulk reads, status updates
+  reasoning: claude-opus-4-7    # complex discovery synthesis, Certainty Engine scoring
+
+# ─────────────── Approval gates ────────────────
+approval_required:
+  client_deliverable: managing   # G-02 — spot-check 1/3, full review first 3 with new fellow
+  payment_to_vendor: managing+   # G-04 — Principal countersigns >$20K AUD
+  scope_change_request: both     # joint review when scope shifts
+  external_communication: managing # any client-facing message
+
+# ─────────────── Knowledge sources ────────────────
+knowledge_sources:
+  # Brand for any client-facing artifact
+  - https://raw.githubusercontent.com/tech-naucode/brand/main/brand-kit.md
+  - https://raw.githubusercontent.com/tech-naucode/brand/main/do-not-say.md
+  # LIFT method — agents apply this in every engagement
+  - https://raw.githubusercontent.com/tech-naucode/lift/main/5-acts-overview.md
+  - https://raw.githubusercontent.com/tech-naucode/lift/main/artifacts/solution-pitch.md
+  - https://raw.githubusercontent.com/tech-naucode/lift/main/artifacts/certainty-units.md
+  - https://raw.githubusercontent.com/tech-naucode/lift/main/artifacts/certainty-engine.md
+  # Compliance templates
+  - https://raw.githubusercontent.com/tech-naucode/compliance/main/contracts/sow-template.md
+  - https://raw.githubusercontent.com/tech-naucode/compliance/main/policies/data-protection.md
+  # HQ routing + gates
+  - https://raw.githubusercontent.com/tech-naucode/hq/main/quality-gates.md
+  - https://raw.githubusercontent.com/tech-naucode/hq/main/routing-rules.md
+
+cache_strategy:
+  knowledge_sources_ttl: 1h
+  llm_responses_cache: false
+
+# ─────────────── Wake triggers ────────────────
+webhooks:
+  on_issue_created:
+    - if_label: engagement-start
+      trigger_agent: engagement-lead
+    - if_label: discovery-task
+      trigger_agent: discovery-scout
+    - if_label: findings-ready
+      trigger_agent: finding-analyst
+  on_label_added:
+    - if_label: deliverable-ready-for-qa
+      trigger_agent: deliverable-qa
+    - if_label: send-to-client
+      trigger_agent: engagement-publisher    # privileged — gated
+  on_propozel_webhook:
+    - event: sprint_started
+      trigger_agent: engagement-lead
+    - event: content_item_created
+      trigger_agent: finding-analyst
+
+crons:
+  - name: weekly-engagement-status
+    schedule: "0 9 * * 1"       # Monday 9am UTC
+    trigger_agent: engagement-lead
+    payload: { action: weekly-status-all-active }
+  - name: certainty-score-recompute
+    schedule: "0 9 * * 1-5"     # Daily weekday
+    trigger_agent: finding-analyst
+    payload: { action: recompute-certainty-scores }
+
+# ─────────────── External integrations ────────────────
+required_mcp:
+  - github
+  - propozel                     # system-of-record for engagements
+  - stripe                       # invoice + payment tracking
+  - firecrawl                    # research for discovery
+  - notion                       # optional — if client wants Notion mirror
+  - linear                       # optional — if engagement uses Linear
+
+required_secrets:
+  - PROPOZEL_API_KEY
+  - PROPOZEL_WEBHOOK_SECRET
+  - STRIPE_API_KEY
+  - STRIPE_WEBHOOK_SECRET
+  - FIRECRAWL_API_KEY
+
+# ─────────────── Propozel integration ────────────────
+# Consult operates AS the agent layer under Propozel.
+# See integrations/propozel-api.md + integrations/master-workflow.md.
+propozel:
+  enabled: true
+  base_url: https://propozel.com
+  webhook_path: /webhooks/propozel
+  sync_directions:
+    - propozel-to-consult: pull project state, sprints, content_items
+    - consult-to-propozel: write artifacts (findings, decisions, recommendations)
+
+# ─────────────── Engagement spawn handling ────────────────
+# When sales-pipeline spawns engagement-<client>-<period>, consult activates
+spawn_handoff:
+  source: sales-pipeline
+  trigger: deal-won-cross-company-signal
+  takeover_actions:
+    - read_signed_contract
+    - read_sow_terms
+    - schedule_kickoff_meeting
+    - initialize_certainty_score_baseline
+
+# ─────────────── Data residency ────────────────
+# Per policies/data-protection.md
+data_residency:
+  AU_clients: cloudflare-r2-au-region
+  VN_clients: cloudflare-r2-asia-region
+  default: cloudflare-r2-au-region
+
+# ─────────────── Engagement state machine ────────────────
+state_machine:
+  base_path: stages/
+  stages:
+    - 01-intake
+    - 02-discovery
+    - 03-diagnosis
+    - 04-design
+    - 05-deliver
+    - 06-handover
